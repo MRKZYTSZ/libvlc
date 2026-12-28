@@ -4,18 +4,21 @@
   headers.py scan --abi ABI --libvlcjni DIR --dwarfdump PROGRAM --out DIR
   headers.py selftest [--libvlcjni DIR]
 
-The files come from four places:
-  - the debug information of the unstripped libraries, which names every
-    compiled file and every header that it included
-  - the link map of libvlc.so, which names every object that was linked. For
-    these the assembly sources are looked up, they often carry no debug
-    information
-  - what those assembly files include
+The files come from three places:
+  - the debug information of the unstripped libraries, which names the compiled
+    files and the headers that they included
+  - the link map of libvlc.so, which names every object that was linked. The
+    assembly sources of these objects are looked up by name, with what they
+    include, as they often carry no debug information. So are the sources of
+    every object of which the debug information names none
   - the Java and resource files of libvlcjni
 
 A file under the GPL alone is a fault. So is a file that names the GPL in a way
 that this program does not understand, until somebody has read it and written it
-into headers-read.txt together with the checksum of what was read.
+into headers-read.txt together with the checksum of what was read. And so is a
+linked object for which no source file is found.
+
+A file that names no licence is under the one of its project, see licences/.
 """
 
 import argparse
@@ -29,6 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 ASM = (".s", ".S", ".asm", ".sx")
+CODE = ASM + (".c", ".cc", ".cpp", ".cxx")
 # Folders with code for other processors, named as the libraries name them.
 OTHER_CPUS = {
     "alpha", "alphaev5", "alphaev6", "alphaev67", "avr32", "e2k", "i386", "ia64",
@@ -36,6 +40,10 @@ OTHER_CPUS = {
     "powerpc64", "pa32", "pa64", "m68k", "riscv", "s390", "s390_32", "s390_64",
     "s390x", "sparc", "sparc32", "sparc64", "vax", "wasm", "x86", "x86_64", "win32",
     "win64", "sh", "sh4", "cris", "bfin", "coldfire", "loongson", "altivec",
+}
+# Files under the GPL without saying so themselves.
+GPL_BY_NAME = {
+    "Ym2612_MAME": "GPL, as Ym2612_Emu.h of game-music-emu says",
 }
 HOSTS = {"arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "arm-linux-androideabi"}
 
@@ -49,15 +57,19 @@ def plain(text):
 
 
 GPL_NAMED = re.compile(r"(?<!lesser )(?<!library )general public licen[cs]e"
-                       r"|(?<![a-z])(?<!config_)gpl(?!us)")
+                       r"|(?<![a-z])(?<!config_)gpl(?!us)|gnu public licen[cs]e|copyleft")
 LGPL_NAMED = re.compile(r"(?:lesser|library) general public licen[cs]e|lgpl")
 GRANT = re.compile(r"(?:under|terms of) (?:the terms of )?(?:either:? )?(?:the )?(?:gnu )?"
                    r"(lesser |library )?general public licen[cs]e")
 # "He reserves the right to give this file out under the LGPL" gives nothing yet.
 RESERVED = re.compile(r"reserves the right.*?(?:without any warranty|see the gnu|$)")
-LAST_PARAGRAPH = re.compile(r"you should have received a copy of the gnu general public licen[cs]e")
+# The closing words of a header, which often name the wrong one of the two licences.
+CLOSING = re.compile(r"see the gnu general public licen[cs]e for more details"
+                     r"|you should have received a copy of the gnu general public licen[cs]e")
 EITHER_OR = re.compile(r"either\b(?! version).{0,300}(?:lesser|library) general public licen[cs]e.{0,400}? or"
                        r".{0,300}general public licen[cs]e"
+                       r"|under the terms of either the gnu general public licen[cs]e.{0,80}"
+                       r" or the gnu lesser general public licen[cs]e"
                        r"|dual.?licensed under .{0,60}lgpl.{0,60}gpl"
                        r"|dual.?licensed under .{0,60}lesser general public.{0,120}general public")
 ALTERNATIVELY = re.compile(r"redistribution and use in source and binary forms.{0,2500}"
@@ -67,6 +79,7 @@ ALTERNATIVELY = re.compile(r"redistribution and use in source and binary forms.{
 EXCEPTION = re.compile(r"as a special exception.{0,80}(?:create a larger work|bison)"
                        r"|gcc runtime library exception"
                        r"|gpl 2\.0(?:\+| or later| only)? with linux syscall note")
+ANY_USE = re.compile(r"(?:commercial or non ?commercial|non ?commercial or commercial)")
 OTHER_LIMITS = re.compile(r"affero|(?<![a-z])agpl|non commercial|noncommercial"
                           r"|not for commercial|commercial use (?:is )?(?:not|prohibited)")
 KINDS = (
@@ -86,7 +99,7 @@ KINDS = (
 def judge(text):
     """(fault, what the header says) for the text of one file."""
     text = RESERVED.sub(" ", plain(text))
-    if OTHER_LIMITS.search(text):
+    if OTHER_LIMITS.search(ANY_USE.sub(" ", text)):
         return True, "names a licence with limits (AGPL or not commercial)"
     if not GPL_NAMED.search(text):
         for name, pattern in KINDS:
@@ -102,8 +115,8 @@ def judge(text):
     grants = {bool(m.group(1)) for m in GRANT.finditer(text)}
     if False in grants and True not in grants:
         return True, "GPL"
-    if grants == {True} and not GPL_NAMED.search(LAST_PARAGRAPH.sub(" ", text)):
-        return False, "LGPL, only its last paragraph names the GPL"
+    if grants == {True} and not GPL_NAMED.search(CLOSING.sub(" ", text)):
+        return False, "LGPL, only its closing words name the GPL"
     return True, "names the GPL, has to be read"
 
 
@@ -174,8 +187,8 @@ def stems(member):
     return names
 
 
-class Assembly:
-    """The assembly sources below a folder, by name without ending."""
+class Sources:
+    """The source files below a folder, by name without ending."""
 
     def __init__(self):
         self.trees = {}
@@ -184,13 +197,26 @@ class Assembly:
         if root not in self.trees:
             found = collections.defaultdict(list)
             for folder, subs, names in os.walk(root):
-                subs[:] = [s for s in subs if s.lower() not in OTHER_CPUS and s != ".git"]
+                subs[:] = sorted(s for s in subs if s.lower() not in OTHER_CPUS and s != ".git")
                 for name in names:
-                    stem, ending = os.path.splitext(name)
-                    if ending in ASM:
-                        found[stem].append(os.path.join(folder, name))
+                    found[os.path.splitext(name)[0]].append(os.path.join(folder, name))
             self.trees[root] = found
         return self.trees[root]
+
+    def of(self, member, root, endings):
+        """The files from which an object can have been made."""
+        return {path for stem in stems(member) for path in self.below(root).get(stem, ())
+                if path.endswith(endings)}
+
+    def original(self, path, root):
+        """What stands in the project for a file that the build made and deleted."""
+        folder, name = os.path.split(path)
+        name = re.sub(r"^tmp-(.*)\.s$", r"\1.asm", name)      # gmp, from its m4 files
+        name = re.sub(r"\.s\.tmp\.S$", ".s", name)            # gnutls
+        if os.path.isfile(os.path.join(folder, name)):
+            return {os.path.realpath(os.path.join(folder, name))}
+        return {p for p in self.below(root).get(os.path.splitext(name)[0], ())
+                if os.path.basename(p) == name}
 
     def includes(self, path, root):
         """The files that an assembly file includes, and theirs."""
@@ -222,14 +248,14 @@ def package_of(archive, tree, cache={}):
 
 
 def read_list(path):
-    """headers-read.txt as {(name, checksum): remark}."""
+    """headers-read.txt as {checksum: remark}."""
     known = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as lines:
             for line in lines:
                 if line.strip() and not line.startswith("#"):
-                    checksum, name, remark = line.rstrip("\n").split(None, 2)
-                    known[(name, checksum)] = remark
+                    checksum, _, remark = line.rstrip("\n").split(None, 2)
+                    known[checksum] = remark
     return known
 
 
@@ -243,8 +269,11 @@ def judge_files(paths, tree, known):
         name = group.replace(" ", "-") + "/" + rest
         fault, says = judge(data.decode("latin-1"))
         checksum = hashlib.sha256(data).hexdigest()
-        if fault and (name, checksum) in known:
-            fault, says = False, "read: " + known[(name, checksum)]
+        by_name = GPL_BY_NAME.get(os.path.splitext(os.path.basename(path))[0])
+        if by_name:
+            fault, says = True, by_name
+        elif fault and checksum in known:
+            fault, says = False, "read: " + known[checksum]
         elif fault:
             says += " (sha256 " + checksum + ")"
         result.append((name, fault, says))
@@ -256,45 +285,70 @@ def judge_files(paths, tree, known):
 def scan(args):
     tree = Tree(args.libvlcjni, args.abi)
     libraries = os.path.join(tree.jni, "libvlc", "jni", "obj", "local", args.abi)
-    paths = set()
+    faults, remarks = [], []
+    named = set()
     for name in ("libvlc.so", "libvlcjni.so"):
         found = debug_files(args.dwarfdump, os.path.join(libraries, name))
         print("%s: debug information names %d files" % (name, len(found)))
+        named |= found
+    paths = {p for p in named if os.path.isfile(p)}
+    sources = Sources()
+
+    def root_of(path):
+        """The folder of the project to which a path belongs."""
+        group, _ = tree.split(path)
+        return {"vlc": tree.vlc, "libvlcjni": tree.jni}.get(group, os.path.join(tree.contribs, group))
+
+    # Files that the build made and deleted, or whose name lost its folder
+    for path in sorted(named - paths):
+        group, rest = tree.split(path)
+        if os.path.basename(path) in ("<stdin>", "NONE"):
+            continue
+        if group in ("ndk", "elsewhere"):
+            says = "belongs to the compiler, not in the NDK"
+            if "/libgcc/" in path:
+                says = "libgcc of GCC 4.9: GPL with the GCC Runtime Library Exception"
+            remarks.append((group + "/" + rest, says))
+            continue
+        found = sources.original(path, root_of(path))
         paths |= found
-    missing = {p for p in paths if not os.path.isfile(p)}
-    paths -= missing
+        if not found:
+            faults.append((group + "/" + rest, "named in the debug information, but not found"))
 
     archives, objects = linked_objects(os.path.join(tree.build, "ndk", "libvlc.map"))
     if not archives:
         sys.exit("the link map names no archive")
-    assembly = Assembly()
-    linked, unknown = collections.Counter(), set()
+    seen = collections.defaultdict(set)         # what was read, by project
+    for path in paths:
+        seen[tree.split(path)[0]].add(os.path.splitext(os.path.basename(path))[0])
+    linked = collections.Counter()
     with open(os.path.join(args.out, "objects.txt"), "w") as out:
         for archive in sorted(archives):
             group, _ = tree.split(archive)
-            root = None
-            if group == "contrib headers":        # an archive in the prefix
+            if group == "contrib headers":        # an archive that a contrib installed
                 group = package_of(archive, tree)
                 if group is None:
-                    unknown.add(archive)
-                    group = "unknown"
-                else:
-                    root = os.path.join(tree.contribs, group)
-            elif group == "vlc":
-                root = tree.vlc
+                    faults.append((archive, "archive of an unknown project"))
+                    continue
             linked[group] += len(archives[archive])
             for member in sorted(archives[archive]):
                 out.write("%s %s %s\n" % (group, os.path.basename(archive), member))
-                if root is None:
+                if group in ("ndk", "elsewhere"):
                     continue
-                roots = [root]
-                if root == tree.vlc:
-                    roots = [os.path.join(root, d) for d in ("modules", "src", "lib", "compat")]
-                for place in roots:
-                    for stem in stems(member):
-                        for path in assembly.below(place).get(stem, ()):
-                            paths.add(path)
-                            paths |= assembly.includes(path, root)
+                if group == "vlc":
+                    roots = [os.path.join(tree.vlc, d) for d in ("modules", "src", "lib", "compat")]
+                else:
+                    roots = [os.path.join(tree.contribs, group)]
+                found = set()
+                for root in roots:
+                    for path in sources.of(member, root, ASM):
+                        found |= {path} | sources.includes(path, root)
+                if not found and not stems(member) & seen[group]:
+                    for root in roots:
+                        found |= sources.of(member, root, CODE)
+                    if not found:
+                        faults.append((group + "/" + member, "no source found for this object"))
+                paths |= found
         for name in sorted(objects):
             out.write("object %s\n" % name)
 
@@ -303,40 +357,32 @@ def scan(args):
             paths |= {os.path.join(place, n) for n in names}
     paths.add(os.path.join(tree.jni, "libvlc", "AndroidManifest.xml"))
 
-    known = read_list(os.path.join(HERE, "headers-read.txt"))
-    result = judge_files(paths, tree, known)
-    faults = [r for r in result if r[1]]
+    result = judge_files(paths, tree, read_list(os.path.join(HERE, "headers-read.txt")))
+    faults += [(name, says) for name, fault, says in result if fault]
     with open(os.path.join(args.out, "headers.txt"), "w", encoding="utf-8") as out:
         for name, fault, says in result:
-            out.write("%s\t%s\t%s\n" % ("FAULT" if fault else "ok", name, says))
-        for path in sorted(unknown):
-            out.write("FAULT\t%s\tarchive of an unknown project\n" % path)
-        for path in sorted(missing):
-            group, rest = tree.split(path)
-            ours = group not in ("ndk", "elsewhere")
-            out.write("%s\t%s/%s\tnamed in the debug information, not there any more\n"
-                      % ("FAULT" if ours else "gone", group.replace(" ", "-"), rest))
-            if ours:
-                faults.append((group + "/" + rest, True, "not there any more"))
-        out.write("END\t%d files\t%d faults\n" % (len(result), len(faults) + len(unknown)))
+            if not fault:
+                out.write("ok\t%s\t%s\n" % (name, says))
+        for name, says in remarks:
+            out.write("remark\t%s\t%s\n" % (name, says))
+        for name, says in faults:
+            out.write("FAULT\t%s\t%s\n" % (name, says))
+        out.write("END\t%d files\t%d faults\n" % (len(result), len(faults)))
     with open(os.path.join(args.out, "linked.txt"), "w") as out:
         for group, count in sorted(linked.items()):
             out.write("%s %d\n" % (group, count))
 
     table = collections.defaultdict(collections.Counter)
     for name, fault, says in result:
-        says = says.split(":")[0] if says.startswith("read:") else says.split(" (sha256")[0]
+        says = "read by hand" if says.startswith("read: ") else says.split(" (sha256")[0]
         table[name.split("/")[0]][says] += 1
     for group in sorted(table):
-        print("%-22s %s" % (group, ", ".join("%s: %d" % kv for kv in sorted(table[group].items()))))
-    print("linked objects: " + ", ".join("%s %d" % kv for kv in sorted(linked.items())))
-    for name, _, says in faults:
+        print("%-16s %5d objects  %s" % (group, linked[group], ", ".join(
+            "%s: %d" % kv for kv in sorted(table[group].items()))))
+    for name, says in faults:
         print("FAULT %s: %s" % (name, says))
-    for path in sorted(unknown):
-        print("FAULT %s: archive of an unknown project" % path)
-    print("headers: %d files, %d faults, %d files of the toolchain that are not here"
-          % (len(result), len(faults) + len(unknown),
-             sum(tree.split(p)[0] in ("ndk", "elsewhere") for p in missing)))
+    print("headers: %d objects, %d source files, %d faults"
+          % (sum(linked.values()), len(result), len(faults)))
 
 
 GPL = ("under the terms of the GNU General Public License as published by the Free Software "
@@ -346,7 +392,7 @@ SAMPLES = (
     ("GPL", True, "/* This program is free software; you can redistribute it\n * and/or modify it " + GPL),
     ("LGPL", False, "/* This program is free software; you can redistribute it " + LGPL),
     ("LGPL with a slip at its end", False,
-     LGPL + "You should have received a copy of the GNU General Public License along with it."),
+     LGPL + "See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with it."),
     ("GPL with a promise", True,
      GPL + "The author reserves the right to redistribute this file under the terms of the GNU "
      "Lesser General Public License as published by the Free Software Foundation; either version "
@@ -354,8 +400,13 @@ SAMPLES = (
     ("LGPL with a GPL origin", True, "This is adapted code from the GPL'ed player. " + LGPL),
     ("both", False, "it can be redistributed under the terms of either: * the GNU Lesser General "
      "Public License as published; or * the GNU General Public License as published"),
+    ("one of three", False, "Alternatively, the contents of this file may be used under the terms of "
+     "either the GNU General Public License Version 2 or later (the \"GPL\"), or the GNU Lesser "
+     "General Public License Version 2.1 or later (the \"LGPL\")"),
+    ("GPL and more", True, "either version 2 of the License. " + GPL + "Parts were under the LGPL."),
     ("a macro", True, "#define VLC_MODULE_LICENSE VLC_LICENSE_GPL_2_PLUS"),
     ("no commercial use", True, "free for non-commercial use"),
+    ("any use", False, "for any purpose, commercial or non-commercial, and by any means"),
     ("MIT", False, "Permission is hereby granted, free of charge, to any person"),
 )
 # Files of VLC that are under the GPL or say that they come from there.

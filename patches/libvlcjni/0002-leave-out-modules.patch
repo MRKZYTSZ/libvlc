@@ -1,17 +1,22 @@
 Turns off Lua and zvbi, and takes the names of further modules to leave out from
 the variable VLC_MODULES_OFF (build.sh fills it from modules-off.txt).
 
+LAME and TwoLAME are encoders, which a player does not need. The author of fft.c in
+both says that it may fall under the GPL, as he wrote it after a routine of his that
+he had given out under the GPL.
+
 --- a/buildsystem/compile-libvlc.sh
 +++ b/buildsystem/compile-libvlc.sh
-@@ -1,4 +1,7 @@
+@@ -1,5 +1,8 @@
  #!/bin/sh
-+
-+# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without Lua and zvbi, and the
-+# modules named in VLC_MODULES_OFF are left out as well.
  
++# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without Lua, zvbi, LAME
++# and TwoLAME, and the modules named in VLC_MODULES_OFF are left out as well.
++
  set -e
  
-@@ -293,10 +296,10 @@
+ #############
+@@ -293,10 +296,12 @@
      --disable-dca \
      --disable-goom \
      --disable-chromaprint \
@@ -21,10 +26,12 @@ the variable VLC_MODULES_OFF (build.sh fills it from modules-off.txt).
      --disable-SDL_image \
 -    --enable-zvbi \
 +    --disable-zvbi \
++    --disable-lame \
++    --disable-twolame \
      --disable-kate \
      --disable-caca \
      --disable-mpcdec \
-@@ -351,7 +354,7 @@
+@@ -351,7 +356,7 @@
      --disable-update-check \
      --disable-vlm \
      --disable-dbus \
@@ -33,16 +40,17 @@ the variable VLC_MODULES_OFF (build.sh fills it from modules-off.txt).
      --disable-vcd \
      --disable-v4l2 \
      --enable-bluray \
-@@ -367,7 +370,7 @@
+@@ -367,7 +372,8 @@
      --enable-mpg123 \
      --disable-dca \
      --disable-sdl-image \
 -    --enable-zvbi \
 +    --disable-zvbi \
++    --disable-twolame \
      --disable-fluidsynth \
      --enable-fluidlite \
      --disable-jack \
-@@ -449,6 +452,7 @@
+@@ -449,6 +455,7 @@
      aout_file
      yuv
      .dummy

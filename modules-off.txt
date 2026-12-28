@@ -24,6 +24,9 @@ zvbi
 # is under the GPL. Closed captions (CEA-608 and CEA-708) are missing without it.
 cc
 
+# The encoder TwoLAME, see patches/libvlcjni/0002-leave-out-modules.patch.
+twolame
+
 # Yadif is no module of its own, see patches/vlc/0001-deinterlace-without-yadif.patch.
 
 # Under the GPL and already left out by VideoLAN's own list or by the options.

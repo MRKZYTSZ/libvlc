@@ -165,12 +165,14 @@ gradle_home() {
 # Copies the licence texts of a source folder.
 licence_texts() {
     local from=$1 to=$2 file
+    [ -d "$from" ] || end "no folder $from"
     mkdir -p "$to"
     while IFS= read -r file; do
         cp "$from/$file" "$to/$(echo "${file#./}" | tr / _)"
     done < <(cd "$from" && find . -maxdepth 2 -type f \
         \( -iname 'COPYING*' -o -iname 'LICEN[SC]E*' -o -iname 'COPYRIGHT*' -o -iname 'NOTICE*' \
            -o -iname 'FTL.TXT' -o -iname 'PATENTS*' \) ! -name '*.py' ! -name '*.sh' ! -name '*.in')
+    [ -n "$(ls "$to")" ] || end "no licence text found in $from"
 }
 
 package() {
@@ -198,11 +200,16 @@ package() {
     licence_texts "$JNI" "$out/licences/libvlcjni"
     licence_texts "$VLC" "$out/licences/vlc"
     local name
-    while read -r name _; do
-        [ -d "$contrib/$name" ] || continue
-        licence_texts "$contrib/$name" "$out/licences/$name"
-        [ -n "$(ls "$out/licences/$name")" ] || echo "no licence text found for $name"
-    done < "$out/linked.txt"
+    # utfcpp consists of headers alone, so it is not among the linked libraries.
+    for name in $(cut -d' ' -f1 "$out/linked.txt") utfcpp; do
+        case $name in
+            vlc|libvlcjni) ;;
+            ndk) licence_texts "$ANDROID_NDK" "$out/licences/$NDK" ;;
+            jpeg) mkdir "$out/licences/jpeg"; cp "$contrib/jpeg/README" "$out/licences/jpeg/" ;;
+            *) licence_texts "$contrib/$name" "$out/licences/$name" ;;
+        esac
+    done
+    ls "$out/licences" | tr '\n' ' '; echo; ls "$out/licences/$NDK"
 
     say "the package"
     local gradle
@@ -217,9 +224,8 @@ sources() {
     rm -rf "$OUT/sources"
     mkdir -p "$OUT/sources"
     cp "$WORK"/sources/* "$OUT/sources/"
-    tar -C "$VLC/contrib/tarballs" --exclude='*.githash' --transform "s|^\\.|contribs-$RELEASE|" --sort=name \
+    tar -C "$VLC/contrib/tarballs" --exclude='*.githash' --exclude=.gitignore --transform "s|^\\.|contribs-$RELEASE|" --sort=name \
         --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/sources/contribs-$RELEASE.tar" .
-    tar -tvf "$OUT/sources/contribs-$RELEASE.tar" | head -n 5
     ls -l "$OUT/sources"
 }
 

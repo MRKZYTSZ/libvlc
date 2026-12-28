@@ -1,0 +1,45 @@
+FFmpeg without LAME (see patches/libvlcjni/0002-leave-out-modules.patch) and without
+the decoder of the old video format Duck TrueMotion 1, whose tables come from a program
+under the GPL. Applies the two patches of patches/ffmpeg when FFmpeg is unpacked.
+
+--- a/contrib/src/ffmpeg/rules.mak
++++ b/contrib/src/ffmpeg/rules.mak
+@@ -1,5 +1,8 @@
+ # FFmpeg
+ 
++# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without LAME and the decoder
++# TrueMotion 1, and with two patches more.
++
+ #Uncomment the one you want
+ #USE_LIBAV ?= 1
+ #USE_FFMPEG ?= 1
+@@ -32,6 +35,7 @@
+ 	--disable-doc \
+ 	--disable-encoder=vorbis \
+ 	--disable-decoder=opus \
++	--disable-decoder=truemotion1 \
+ 	--enable-libgsm \
+ 	--disable-debug \
+ 	--disable-avdevice \
+@@ -73,10 +77,7 @@
+ ifndef BUILD_NETWORK
+ FFMPEGCONF += --disable-network
+ endif
+-ifdef BUILD_ENCODERS
+-FFMPEGCONF += --enable-libmp3lame
+-DEPS_ffmpeg += lame $(DEPS_lame)
+-else
++ifndef BUILD_ENCODERS
+ FFMPEGCONF += --disable-encoders --disable-muxers
+ endif
+ 
+@@ -260,6 +261,9 @@
+ 	$(APPLY) $(SRC)/ffmpeg/0001-bring-back-XP-support.patch
+ 	$(APPLY) $(SRC)/ffmpeg/0011-avcodec-videotoolboxenc-disable-calls-on-unsupported.patch
+ 	$(APPLY) $(SRC)/ffmpeg/avcodec-fix-compilation-visionos.patch
++	# licence headers of three files, corrected by their authors
++	$(APPLY) $(SRC)/ffmpeg/aarch64-ac3dsp-lgpl.patch
++	$(APPLY) $(SRC)/ffmpeg/aarch64-crc-lgpl.patch
+ endif
+ ifdef USE_LIBAV
+ 	$(APPLY) $(SRC)/ffmpeg/libav_gsm.patch

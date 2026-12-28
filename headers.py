@@ -57,7 +57,7 @@ def plain(text):
 
 
 GPL_NAMED = re.compile(r"(?<!lesser )(?<!library )general public licen[cs]e"
-                       r"|(?<![a-z])(?<!config_)gpl(?!us)|gnu public licen[cs]e|copyleft")
+                       r"|(?<![a-z])(?<!config_)gpl(?!us)|gnu public licen[cs]e|copyleft(?! lesser)")
 LGPL_NAMED = re.compile(r"(?:lesser|library) general public licen[cs]e|lgpl")
 GRANT = re.compile(r"(?:under|terms of) (?:the terms of )?(?:either:? )?(?:the )?(?:gnu )?"
                    r"(lesser |library )?general public licen[cs]e")
@@ -96,6 +96,20 @@ KINDS = (
 )
 
 
+def lgpl(text):
+    """The version of the LGPL that a header names."""
+    found = re.search(r"version (\d(?:\.\d)?)(?: of the licen[cs]e| of the lgpl)?,? or,? "
+                      r"\(?(?:at your option\)?,? )?any later version", text)
+    if found:
+        return "LGPL " + found.group(1) + " or later"
+    found = (re.search(r"lgpl ?v?(\d(?:\.\d)?)(?: or later|\+)", text)
+             or re.search(r"version (\d(?:\.\d)?) or later", text))
+    if found:
+        return "LGPL " + found.group(1) + " or later"
+    found = re.search(r"version (\d(?:\.\d)?)|lgpl ?v?(\d(?:\.\d)?)", text)
+    return "LGPL " + (found.group(1) or found.group(2)) if found else "LGPL"
+
+
 def judge(text):
     """(fault, what the header says) for the text of one file."""
     text = RESERVED.sub(" ", plain(text))
@@ -104,7 +118,7 @@ def judge(text):
     if not GPL_NAMED.search(text):
         for name, pattern in KINDS:
             if pattern.search(text):
-                return False, name
+                return False, lgpl(text) if name == "LGPL" else name
         return False, "no licence named"
     if EXCEPTION.search(text):
         return False, "GPL with an exception for the result"
@@ -116,7 +130,7 @@ def judge(text):
     if False in grants and True not in grants:
         return True, "GPL"
     if grants == {True} and not GPL_NAMED.search(CLOSING.sub(" ", text)):
-        return False, "LGPL, only its closing words name the GPL"
+        return False, lgpl(text) + ", only its closing words name the GPL"
     return True, "names the GPL, has to be read"
 
 

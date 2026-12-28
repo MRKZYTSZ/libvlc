@@ -82,8 +82,11 @@ fetch() {
     [ "$(git -C "$JNI" rev-parse HEAD)" = "$LIBVLCJNI_COMMIT" ] || end "another libvlcjni than asked for"
     grep -q "^VLC_TESTED_HASH=$VLC_COMMIT\$" "$JNI/buildsystem/get-vlc.sh" || end "libvlcjni names another VLC"
 
+    # get-vlc.sh commits the patches of libvlcjni. VLC shows the name of the last commit
+    # as its revision, so with a fixed date it is the same in each build.
     say "VLC $VLC_COMMIT with the patches of libvlcjni"
-    (cd "$JNI" && GIT_COMMITTER_NAME=build GIT_COMMITTER_EMAIL=build@localhost ./buildsystem/get-vlc.sh) \
+    (cd "$JNI" && GIT_COMMITTER_NAME=build GIT_COMMITTER_EMAIL=build@localhost \
+        GIT_COMMITTER_DATE=2026-09-29T00:00:00Z ./buildsystem/get-vlc.sh) \
         > "$WORK/get-vlc.log" 2>&1 || { tail -n 40 "$WORK/get-vlc.log"; end "VLC could not be fetched"; }
 
     say "source archives"
@@ -171,7 +174,8 @@ licence_texts() {
         cp "$from/$file" "$to/$(echo "${file#./}" | tr / _)"
     done < <(cd "$from" && find . -maxdepth 2 -type f \
         \( -iname 'COPYING*' -o -iname 'LICEN[SC]E*' -o -iname 'COPYRIGHT*' -o -iname 'NOTICE*' \
-           -o -iname 'FTL.TXT' -o -iname 'PATENTS*' \) ! -name '*.py' ! -name '*.sh' ! -name '*.in')
+           -o -iname 'FTL.TXT' -o -iname 'PATENTS*' \) ! -name '*.py' ! -name '*.sh' ! -name '*.in' \
+        ! -path './test*' ! -path './python-packages/*')
     [ -n "$(ls "$to")" ] || end "no licence text found in $from"
 }
 
@@ -209,6 +213,8 @@ package() {
             *) licence_texts "$contrib/$name" "$out/licences/$name" ;;
         esac
     done
+    # The compiler for 32 bit adds parts of libgcc. The NDK does not bring its licence.
+    [ "$ABI" != armeabi-v7a ] || cp -R "$HERE/licences/libgcc" "$out/licences/"
     ls "$out/licences" | tr '\n' ' '; echo; ls "$out/licences/$NDK"
 
     say "the package"

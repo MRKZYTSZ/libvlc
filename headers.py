@@ -54,9 +54,9 @@ LGPL_NAMED = re.compile(r"(?:lesser|library) general public licen[cs]e|lgpl")
 GRANT = re.compile(r"(?:under|terms of) (?:the terms of )?(?:either:? )?(?:the )?(?:gnu )?"
                    r"(lesser |library )?general public licen[cs]e")
 # "He reserves the right to give this file out under the LGPL" gives nothing yet.
-RESERVED = re.compile(r"reserves the right[^.]*\.[^.]*\.")
+RESERVED = re.compile(r"reserves the right.*?(?:without any warranty|see the gnu|$)")
 LAST_PARAGRAPH = re.compile(r"you should have received a copy of the gnu general public licen[cs]e")
-EITHER_OR = re.compile(r"either\b.{0,300}(?:lesser|library) general public licen[cs]e.{0,400}? or"
+EITHER_OR = re.compile(r"either\b(?! version).{0,300}(?:lesser|library) general public licen[cs]e.{0,400}? or"
                        r".{0,300}general public licen[cs]e"
                        r"|dual.?licensed under .{0,60}lgpl.{0,60}gpl"
                        r"|dual.?licensed under .{0,60}lesser general public.{0,120}general public")
@@ -85,7 +85,7 @@ KINDS = (
 
 def judge(text):
     """(fault, what the header says) for the text of one file."""
-    text = plain(text)
+    text = RESERVED.sub(" ", plain(text))
     if OTHER_LIMITS.search(text):
         return True, "names a licence with limits (AGPL or not commercial)"
     if not GPL_NAMED.search(text):
@@ -99,11 +99,10 @@ def judge(text):
         return False, "BSD or GPL, as one likes"
     if EITHER_OR.search(text):
         return False, "LGPL or GPL, as one likes"
-    rest = RESERVED.sub(" ", text)
-    grants = {bool(m.group(1)) for m in GRANT.finditer(rest)}
+    grants = {bool(m.group(1)) for m in GRANT.finditer(text)}
     if False in grants and True not in grants:
         return True, "GPL"
-    if grants == {True} and not GPL_NAMED.search(LAST_PARAGRAPH.sub(" ", rest)):
+    if grants == {True} and not GPL_NAMED.search(LAST_PARAGRAPH.sub(" ", text)):
         return False, "LGPL, only its last paragraph names the GPL"
     return True, "names the GPL, has to be read"
 

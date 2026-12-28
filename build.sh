@@ -5,6 +5,7 @@
 #   ./build.sh fetch   ABI   gets the NDK, libvlcjni and VLC and changes them
 #   ./build.sh native  ABI   builds the libraries with VideoLAN's compile-libvlc.sh
 #   ./build.sh package ABI   reads the licence headers and makes out/ABI
+#   ./build.sh sources       collects the source archives in out/sources
 #   ./build.sh join          puts both processors into one package in out/release
 #
 # ABI is arm64-v8a or armeabi-v7a. Everything happens below work/ and out/.
@@ -85,6 +86,13 @@ fetch() {
     (cd "$JNI" && GIT_COMMITTER_NAME=build GIT_COMMITTER_EMAIL=build@localhost ./buildsystem/get-vlc.sh) \
         > "$WORK/get-vlc.log" 2>&1 || { tail -n 40 "$WORK/get-vlc.log"; end "VLC could not be fetched"; }
 
+    say "source archives"
+    mkdir -p "$WORK/sources"
+    git -C "$JNI" archive --prefix="libvlcjni-$LIBVLCJNI_COMMIT/" "$LIBVLCJNI_COMMIT" |
+        xz -T1 > "$WORK/sources/libvlcjni-$LIBVLCJNI_COMMIT.tar.xz"
+    git -C "$VLC" archive --prefix="vlc-$VLC_COMMIT/" "$VLC_COMMIT" |
+        xz -T1 > "$WORK/sources/vlc-$VLC_COMMIT.tar.xz"
+
     say "our patches"
     local patch
     for patch in "$HERE"/patches/libvlcjni/*.patch; do
@@ -99,6 +107,9 @@ fetch() {
     # The header of this class is the GPL. Its C part is of no use without it.
     rm "$JNI/libvlc/src/org/videolan/libvlc/RendererDiscoverer.java" \
        "$JNI/libvlc/jni/libvlcjni-rendererdiscoverer.c"
+    tar -C "$WORK" --exclude=.git --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -c libvlcjni |
+        xz -T1 > "$WORK/sources/changed-libvlcjni-and-vlc-$RELEASE.tar.xz"
+    (cd "$WORK/sources" && sha256sum ./* | tee "$WORK/sources.sha256")
 }
 
 # The archives of the contribs must be those of contribs.txt, and all of them.
@@ -106,9 +117,16 @@ contribs() {
     local list=$WORK/contribs-found.txt file rule sum
     : > "$list"
     for file in "$VLC"/contrib/tarballs/*; do
-        [ -f "$file" ] || continue
-        rule=$(cd "$VLC/contrib/src" && grep -lF -- "${file##*/}" ./*/SHA512SUMS | head -n 1 | cut -d/ -f2 || true)
-        sum=$(sha512sum "$file" | cut -d' ' -f1)
+        case $file in *.githash) continue ;; esac
+        if [ -f "${file%.tar.xz}.githash" ]; then
+            # Packed by VLC's build from a commit that it checks, so the commit counts.
+            rule=${file##*/}
+            rule=${rule%-*}
+            sum=commit:$(cut -d' ' -f1 "${file%.tar.xz}.githash")
+        else
+            rule=$(cd "$VLC/contrib/src" && grep -lF -- "  ${file##*/}" ./*/SHA512SUMS | head -n 1 | cut -d/ -f2 || true)
+            sum=$(sha512sum "$file" | cut -d' ' -f1)
+        fi
         echo "${rule:--} ${file##*/} $sum" >> "$list"
     done
     LC_ALL=C sort -o "$list" "$list"
@@ -163,6 +181,8 @@ package() {
 
     say "licence headers"
     python3 "$HERE/headers.py" selftest --libvlcjni "$JNI"
+    cp "$WORK/contribs-found.txt" "$out/contribs.txt"
+    cp "$WORK/sources.sha256" "$out/"
     python3 "$HERE/headers.py" scan --abi "$ABI" --libvlcjni "$JNI" \
         --dwarfdump "${DWARFDUMP:-llvm-dwarfdump}" --out "$out"
 
@@ -192,12 +212,60 @@ package() {
     ls -l "$out"
 }
 
+# What was fetched for the build of one processor. The other one uses the same.
+sources() {
+    rm -rf "$OUT/sources"
+    mkdir -p "$OUT/sources"
+    cp "$WORK"/sources/* "$OUT/sources/"
+    tar -C "$VLC/contrib/tarballs" --exclude='*.githash' --transform "s|^\\.|contribs-$RELEASE|" --sort=name \
+        --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT/sources/contribs-$RELEASE.tar" .
+    tar -tvf "$OUT/sources/contribs-$RELEASE.tar" | head -n 5
+    ls -l "$OUT/sources"
+}
+
+# One package with both processors, the sources, the licence texts and checksums.
 join() {
-    end "not written yet"
+    local out=$OUT/release abi first=$OUT/arm64-v8a second=$OUT/armeabi-v7a dir
+    rm -rf "$out"
+    mkdir -p "$out"
+    dir=$(mktemp -d)
+
+    # Both packages hold the same classes and resources, only jni/ differs.
+    mkdir "$dir/first" "$dir/second"
+    unzip -q "$first/libvlc-arm64-v8a.aar" -d "$dir/first"
+    unzip -q "$second/libvlc-armeabi-v7a.aar" -d "$dir/second"
+    mkdir "$dir/classes-first" "$dir/classes-second"
+    unzip -q "$dir/first/classes.jar" -d "$dir/classes-first"
+    unzip -q "$dir/second/classes.jar" -d "$dir/classes-second"
+    diff -r "$dir/classes-first" "$dir/classes-second" || end "the classes of the two packages differ"
+    diff -r -x jni -x classes.jar "$dir/first" "$dir/second" || end "the two packages differ outside jni/"
+    cp -R "$dir/second/jni/armeabi-v7a" "$dir/first/jni/"
+    (cd "$dir/first" && find . -type f | LC_ALL=C sort | zip -q -X -9 "$out/libvlc-$RELEASE.aar" -@)
+    rm -rf "$dir"
+
+    say "sources"
+    diff "$first/sources.sha256" "$second/sources.sha256" || end "the two processors were built from different sources"
+    diff "$first/contribs.txt" "$second/contribs.txt" || end "the two processors used different contribs"
+    (cd "$OUT/sources" && sha256sum -c "$first/sources.sha256")
+    mv "$OUT"/sources/*.tar* "$out/"
+    git -C "$HERE" archive --prefix="build-$RELEASE/" HEAD | xz -T1 > "$out/build-$RELEASE.tar.xz"
+
+    say "licence texts"
+    mkdir "$OUT/licences-$RELEASE"
+    cp -R "$first/licences/." "$second/licences/." "$OUT/licences-$RELEASE/"
+    (cd "$OUT" && zip -q -X -r "$out/licences-$RELEASE.zip" "licences-$RELEASE")
+    rm -rf "$OUT/licences-$RELEASE"
+
+    say "records"
+    for abi in arm64-v8a armeabi-v7a; do
+        (cd "$OUT" && zip -q -X -j "$out/records-$RELEASE-$abi.zip" \
+            "$abi"/headers.txt "$abi"/objects.txt "$abi"/linked.txt "$abi"/ffmpeg.txt "$abi"/vlc.txt)
+    done
+    (cd "$out" && sha256sum ./* | sed 's|\./||' > SHA256SUMS && cat SHA256SUMS && ls -l)
 }
 
 case ${1:-} in
     fetch|native|package) select_abi "${2:-}"; "$1" ;;
-    join) join ;;
-    *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 1 ;;
+    sources|join) "$1" ;;
+    *) sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

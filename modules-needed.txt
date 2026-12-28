@@ -1,0 +1,42 @@
+# Modules of VLC that must be in the packages, one name for each line.
+# check.sh ends with an error when one is missing.
+
+# Getting and taking apart a stream
+filesystem
+http
+https
+gnutls
+tcp
+udp
+rtp
+ts
+adaptive
+mp4
+mkv
+es
+
+# Decoding
+avcodec
+mediacodec
+packetizer_mpegvideo
+packetizer_h264
+packetizer_hevc
+packetizer_mpegaudio
+packetizer_mpeg4audio
+packetizer_a52
+packetizer_dts
+
+# Subtitles and teletext
+telx
+dvbsub
+freetype
+
+# Picture and sound on Android
+deinterlace
+android_window
+android_display
+gles2
+egl_android
+glconv_android
+android_audiotrack
+opensles_android

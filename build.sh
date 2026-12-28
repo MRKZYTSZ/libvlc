@@ -36,7 +36,8 @@ VLC=$JNI/vlc
 say() { printf '== %s\n' "$*"; }
 end() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
 
-# The compilers that compile-libvlc.sh asks for. Checksums as Google publishes them.
+# The compilers that compile-libvlc.sh asks for. Google publishes SHA-1 checksums. These
+# SHA-256 checksums were taken from archives that had the right ones.
 select_abi() {
     ABI=${1:-}
     case $ABI in
@@ -44,12 +45,12 @@ select_abi() {
             HOST=aarch64-linux-android
             NDK=android-ndk-r29
             NDK_FILE=android-ndk-r29-linux.zip
-            NDK_SHA1=87e2bb7e9be5d6a1c6cdf5ec40dd4e0c6d07c30b ;;
+            NDK_SHA256=4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf ;;
         armeabi-v7a)
             HOST=arm-linux-androideabi
             NDK=android-ndk-r21e
             NDK_FILE=android-ndk-r21e-linux-x86_64.zip
-            NDK_SHA1=c3ebc83c96a4d7f539bd72c241b2be9dcd29bda9 ;;
+            NDK_SHA256=ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e ;;
         *) end "name a processor: arm64-v8a or armeabi-v7a" ;;
     esac
     export ANDROID_NDK=$WORK/$NDK
@@ -69,8 +70,7 @@ fetch() {
     if [ ! -d "$ANDROID_NDK" ]; then
         say "NDK $NDK"
         get "https://dl.google.com/android/repository/$NDK_FILE" "$WORK/downloads/$NDK_FILE"
-        echo "$NDK_SHA1  $WORK/downloads/$NDK_FILE" | sha1sum -c -
-        sha256sum "$WORK/downloads/$NDK_FILE"
+        echo "$NDK_SHA256  $WORK/downloads/$NDK_FILE" | sha256sum -c -
         unzip -q "$WORK/downloads/$NDK_FILE" -d "$WORK"
         rm "$WORK/downloads/$NDK_FILE"
     fi
@@ -228,6 +228,9 @@ package() {
     ls "$out/licences" | tr '\n' ' '; echo; ls "$out/licences/$NDK"
 
     say "the package"
+    # The NDK r29 brings its C++ library with debug information, the older one without.
+    [ "$ABI" != arm64-v8a ] || "$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+        --strip-unneeded "$JNI/libvlc/jni/libs/$ABI/libc++_shared.so"
     local gradle
     gradle=$(gradle_home)
     (cd "$JNI" && rm -rf libvlc/build && GRADLE_ABI=$ABI "$gradle/bin/gradle" --no-daemon -q :libvlc:assembleRelease)

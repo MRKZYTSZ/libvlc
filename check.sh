@@ -17,9 +17,10 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 READELF=${READELF:-readelf}
 PAGE=$((0x4000))
-# What Android itself brings for native code, and our own three
+# What Android itself brings for native code (libmediandk.so since version 5, which is
+# also the first one for 64 bit), and our own three
 SYSTEM="libc.so libm.so libdl.so liblog.so libz.so libandroid.so libEGL.so libGLESv2.so
-        libOpenSLES.so libjnigraphics.so libc++_shared.so libvlc.so libvlcjni.so"
+        libOpenSLES.so libjnigraphics.so libmediandk.so libc++_shared.so libvlc.so libvlcjni.so"
 DECODERS="MPEG1VIDEO MPEG2VIDEO H264 HEVC AAC AAC_LATM MP2 MP3 AC3 EAC3 DCA"
 
 names() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$1"; }

@@ -70,6 +70,7 @@ fetch() {
         say "NDK $NDK"
         get "https://dl.google.com/android/repository/$NDK_FILE" "$WORK/downloads/$NDK_FILE"
         echo "$NDK_SHA1  $WORK/downloads/$NDK_FILE" | sha1sum -c -
+        sha256sum "$WORK/downloads/$NDK_FILE"
         unzip -q "$WORK/downloads/$NDK_FILE" -d "$WORK"
         rm "$WORK/downloads/$NDK_FILE"
     fi

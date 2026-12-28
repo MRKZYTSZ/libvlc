@@ -2,7 +2,13 @@ yadif.h and yadif_template.h are under the GPL. The other methods stay.
 
 --- a/modules/video_filter/Makefile.am
 +++ b/modules/video_filter/Makefile.am
-@@ -131,8 +131,6 @@
+@@ -1,3 +1,5 @@
++# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without the files of Yadif.
++
+ video_filterdir = $(pluginsdir)/video_filter
+ 
+ noinst_HEADERS += video_filter/filter_picture.h
+@@ -131,8 +133,6 @@
  	video_filter/deinterlace/helpers.c video_filter/deinterlace/helpers.h \
  	video_filter/deinterlace/algo_basic.c video_filter/deinterlace/algo_basic.h \
  	video_filter/deinterlace/algo_x.c video_filter/deinterlace/algo_x.h \
@@ -49,7 +55,16 @@ yadif.h and yadif_template.h are under the GPL. The other methods stay.
      {
 --- a/modules/video_filter/deinterlace/deinterlace.h
 +++ b/modules/video_filter/deinterlace/deinterlace.h
-@@ -39,7 +39,6 @@
+@@ -25,6 +25,8 @@
+  * Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
+  *****************************************************************************/
+ 
++/* Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without Yadif. */
++
+ #ifndef VLC_DEINTERLACE_H
+ #define VLC_DEINTERLACE_H 1
+ 
+@@ -39,7 +41,6 @@
  /* Local algorithm headers */
  #include "algo_basic.h"
  #include "algo_x.h"

@@ -17,7 +17,7 @@ Each release holds
 - `changed-libvlcjni-and-vlc-<tag>.tar.xz`, the first two with all patches applied
 - `build-<tag>.tar.xz`, this repository at the tag
 - `licences-<tag>.zip`, the licence texts of all projects in the package
-- `records-<tag>-<processor>.zip`, the list of all source files that went in, with the licence that each one names, all linked objects, and how VLC and FFmpeg were configured
+- `records-<tag>-<processor>.zip`, the list of all source files that went in, with the licence that each one names, all linked objects, all modules, and how VLC and FFmpeg were configured
 - `SHA256SUMS`
 
 ## What is different from VideoLAN's package
@@ -50,7 +50,7 @@ The scripts in this repository are under the LGPL 2.1 or later, each patch is un
 
 - The commits of libvlcjni and VLC and the checksums of the compilers and of all contribs are pinned, in [build.sh](build.sh) and [contribs.txt](contribs.txt). The build ends when one differs.
 - [headers.py](headers.py) finds every source file that went into the libraries and reads its licence header. A file under the GPL is a fault. So is a file that names the GPL in a way that the program does not understand, until it has been read and put into [headers-read.txt](headers-read.txt).
-- [check.sh](check.sh) looks into the finished package: one `libc++_shared.so` for each processor, memory pages of 16 KB on 64 bit, no module of modules-off.txt, all modules of [modules-needed.txt](modules-needed.txt), FFmpeg without `--enable-gpl` and `--enable-nonfree`, and no fault from headers.py. Each build first plants faults into copies of the package and ends when the check misses one.
+- [check.sh](check.sh) looks into the finished package: one `libc++_shared.so` for each processor, memory pages of 16 KB on 64 bit, no library that asks for one which Android does not have, no module of modules-off.txt, all modules of [modules-needed.txt](modules-needed.txt), FFmpeg without `--enable-gpl` and `--enable-nonfree`, and no fault from headers.py. Each build first plants faults into copies of the package and ends when the check misses one.
 
 These are checks by a program. They are no legal advice.
 

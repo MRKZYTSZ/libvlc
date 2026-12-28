@@ -17,6 +17,9 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 READELF=${READELF:-readelf}
 PAGE=$((0x4000))
+# What Android itself brings for native code, and our own three
+SYSTEM="libc.so libm.so libdl.so liblog.so libz.so libandroid.so libEGL.so libGLESv2.so
+        libOpenSLES.so libjnigraphics.so libc++_shared.so libvlc.so libvlcjni.so"
 DECODERS="MPEG1VIDEO MPEG2VIDEO H264 HEVC AAC AAC_LATM MP2 MP3 AC3 EAC3 DCA"
 
 names() { sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$1"; }
@@ -53,6 +56,18 @@ check() (
                 [ $count -gt 0 ] || problem "$abi/${lib##*/} has no part to load"
             done ;;
         esac
+
+        # Android refuses a library that asks for one that is not there, and one whose
+        # code would have to be changed while it is loaded.
+        for lib in "$dir/jni/$abi"/*.so; do
+            found=$("$READELF" -dW "$lib")
+            for module in $(sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' <<< "$found"); do
+                grep -qw -- "$module" <<< "$SYSTEM" || problem "$abi/${lib##*/} asks for $module"
+            done
+            ! grep -q TEXTREL <<< "$found" || problem "$abi/${lib##*/} has text relocations"
+            echo "   ${lib##*/}: $(wc -c < "$lib" | tr -d ' ') bytes, asks for$(
+                sed -n 's/.*(NEEDED).*\[\(.*\)\]$/ \1/p' <<< "$found" | tr -d '\n')"
+        done
 
         # The records are about these libraries and no others.
         for lib in libvlc.so libvlcjni.so; do

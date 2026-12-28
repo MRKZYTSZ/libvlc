@@ -4,7 +4,14 @@ takes its place.
 
 --- a/src/Makefile.am
 +++ b/src/Makefile.am
-@@ -261,7 +261,7 @@
+@@ -1,3 +1,6 @@
++# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: with subtitles_none.c in place
++# of subtitles.c.
++
+ ###############################################################################
+ # Automake targets and declarations
+ ###############################################################################
+@@ -261,7 +264,7 @@
  	input/stream_extractor.c \
  	input/stream_filter.c \
  	input/stream_memory.c \

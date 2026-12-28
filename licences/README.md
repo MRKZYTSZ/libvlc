@@ -9,7 +9,7 @@ These are the projects of which code is in the packages, found in the link map o
 | dav1d | 1.5.4 | BSD |
 | FFmpeg | 8.1.2 | LGPL 2.1 or later |
 | FLAC (library) | 1.4.2 | BSD |
-| FluidLite | commit b0f187b | LGPL 2.1 or later |
+| FluidLite | commit b0f187b | LGPL 2 or later |
 | Fontconfig | 2.12.3 | MIT |
 | FreeType | 2.14.3 | [FreeType License](FreeType.txt), one of the two it offers |
 | FriBidi | 1.0.12 | LGPL 2.1 or later |
@@ -29,7 +29,7 @@ These are the projects of which code is in the packages, found in the link map o
 | libiconv (library) | 1.17 | LGPL 2.1 or later |
 | libjpeg | 10 | of the Independent JPEG Group, asks to be named |
 | libmatroska | 1.7.2 | LGPL 2.1 or later |
-| libmicrodns | 0.2.0 | LGPL 2.1 |
+| libmicrodns | 0.2.0 | LGPL 2.1 or later |
 | libmodplug | 0.8.9.0 | public domain |
 | libmysofa | 1.2.1 | BSD |
 | libnfs (library) | 6.0.2 | LGPL 2.1 or later, generated files BSD |

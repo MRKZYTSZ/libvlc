@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Finds every source file that went into the packages and reads its licence header.
+"""Finds the source files that went into the packages and reads their licence headers.
 
   headers.py scan --abi ABI --libvlcjni DIR --dwarfdump PROGRAM --out DIR
   headers.py selftest [--libvlcjni DIR]
 
-The files come from three places:
+The files come from four places:
   - the debug information of the unstripped libraries, which names the compiled
-    files and the headers that they included
+    files and those headers that left something behind
   - the link map of libvlc.so, which names every object that was linked. The
     assembly sources of these objects are looked up by name, with what they
     include, as they often carry no debug information. So are the sources of
     every object of which the debug information names none
+  - what all these files include. The debug information does not name a header
+    that holds nothing but macros. The lines of the preprocessor are read as text,
+    whether their condition is met or not, so this finds some files too many
   - the Java and resource files of libvlcjni
 
 A file under the GPL alone is a fault. So is a file that names the GPL in a way
@@ -19,6 +22,12 @@ into headers-read.txt together with the checksum of what was read. And so is a
 linked object for which no source file is found.
 
 A file that names no licence is under the one of its project, see licences/.
+
+Of the headers of the NDK, only those are read that the debug information names.
+Remarks such as "based on" some program are only found when they name the GPL.
+
+The terms that stand in single files, other than those of the LGPL, are collected
+in notices.txt.
 """
 
 import argparse
@@ -28,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -41,6 +51,8 @@ OTHER_CPUS = {
     "s390x", "sparc", "sparc32", "sparc64", "vax", "wasm", "x86", "x86_64", "win32",
     "win64", "sh", "sh4", "cris", "bfin", "coldfire", "loongson", "altivec",
 }
+# Folders that no library takes a header from.
+NOT_USED = {"test", "tests", "testing", "example", "examples", "fuzz", "windows", "msvc"}
 # Files under the GPL without saying so themselves.
 GPL_BY_NAME = {
     "Ym2612_MAME": "GPL, as Ym2612_Emu.h of game-music-emu says",
@@ -75,7 +87,8 @@ EITHER_OR = re.compile(r"either\b(?! version).{0,300}(?:lesser|library) general 
 ALTERNATIVELY = re.compile(r"redistribution and use in source and binary forms.{0,2500}"
                            r"alternatively.{0,250}(?:general public licen[cs]e|gpl)"
                            r"|alternatively.{0,250}(?:general public licen[cs]e|gpl).{0,2500}"
-                           r"redistribution and use in source and binary forms")
+                           r"redistribution and use in source and binary forms"
+                           r"|spdx license identifier: (?:apache|bsd|mit) [\w. ]{0,20}?or gpl ")
 EXCEPTION = re.compile(r"as a special exception.{0,80}(?:create a larger work|bison)"
                        r"|gcc runtime library exception"
                        r"|gpl 2\.0(?:\+| or later| only)? with linux syscall note")
@@ -134,6 +147,20 @@ def judge(text):
     return True, "names the GPL, has to be read"
 
 
+COMMENT = re.compile(r"/\*.*?\*/|(?:^[ \t]*(?://|;|@|dnl\b|#(?![ \t]*(?:include|define|undef|if|ifdef|ifndef"
+                     r"|else|elif|endif|pragma|error|warning|line)\b))[^\n]*(?:\n|\Z))+", re.M | re.S)
+TERMS = re.compile(r"permission|redistribut|licen[cs]e|public domain|for any purpose|use, copy", re.I)
+
+
+def notices(text):
+    """The comments of a file that hold terms other than those of the LGPL. A header
+    under the GPL alone was read by hand and is not in the package, see headers-read.txt."""
+    for found in COMMENT.finditer(text):
+        comment = found.group(0)
+        if TERMS.search(comment) and not LGPL_NAMED.search(plain(comment)) and judge(comment) != (True, "GPL"):
+            yield comment.strip()
+
+
 # ------------------------------------------------------------------ the files
 
 class Tree:
@@ -146,6 +173,14 @@ class Tree:
         self.build = os.path.join(self.vlc, "build-android-" + self.host)
         self.contribs = os.path.join(self.vlc, "contrib", "contrib-android-" + self.host)
         self.prefix = os.path.join(self.vlc, "contrib", self.host)
+
+    def roots(self, group):
+        """The folders in which the headers of a project are looked for."""
+        own = {"vlc": [os.path.join(self.vlc, d) for d in ("include", "modules", "src", "lib", "compat")]
+                      + [self.build],
+               "libvlcjni": [os.path.join(self.jni, "libvlc", "jni")],
+               "contrib headers": []}
+        return own.get(group, [os.path.join(self.contribs, group)]) + [os.path.join(self.prefix, "include")]
 
     def split(self, path):
         for name, root in ((None, self.contribs), ("contrib headers", self.prefix),
@@ -201,6 +236,9 @@ def stems(member):
     return names
 
 
+C_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include(?:_next)?[ \t]*["<]([^">\n]+)[">]', re.M)
+
+
 class Sources:
     """The source files below a folder, by name without ending."""
 
@@ -246,6 +284,45 @@ class Sources:
                         found.add(path)
                         todo.append(path)
         return found
+
+    def included(self, path, roots, folders):
+        """The files that a source or header in C or C++ includes. A file beside it comes
+        first, then one that is reached from the folders of the files known so far. When
+        there is none, all files of that name below roots count."""
+        with open(path, encoding="latin-1") as file:
+            text = file.read()
+        found = set()
+        for name in C_INCLUDE.findall(text):
+            beside = os.path.normpath(os.path.join(os.path.dirname(path), name))
+            if os.path.isfile(beside):
+                found.add(beside)
+                continue
+            end = os.sep + re.sub(r"^(?:\.\./)+", "", os.path.normpath(name))
+            stem = os.path.splitext(os.path.basename(name))[0]
+            named = [(p, root) for root in roots for p in self.below(root).get(stem, ()) if p.endswith(end)]
+            near = {p for p, _ in named if p[:-len(end)] in folders}
+            found |= near or {p for p, root in named
+                              if not NOT_USED & set(p[len(root):].lower().split(os.sep)[:-1])}
+        return found
+
+
+def follow(paths, tree, sources):
+    """Adds what the files include, and what that includes."""
+    todo = {os.path.realpath(p) for p in paths if not p.endswith((".java", ".xml", ".png"))}
+    seen, folders = set(todo), set()
+    while todo:
+        for path in todo:
+            while path not in folders and len(path) > len(tree.jni):
+                path = os.path.dirname(path)
+                folders.add(path)
+        new = set()
+        for path in sorted(todo):
+            group, _ = tree.split(path)
+            if group not in ("ndk", "elsewhere"):
+                new |= {os.path.realpath(p) for p in sources.included(path, tree.roots(group), folders)}
+        todo = new - seen
+        seen |= todo
+        paths |= todo
 
 
 def package_of(archive, tree, cache={}):
@@ -294,6 +371,25 @@ def judge_files(paths, tree, known):
     return result
 
 
+def write_notices(paths, tree, to):
+    """The terms in single files, each one once with the first file that holds it."""
+    found = collections.defaultdict(dict)
+    for path in sorted(paths):
+        group, rest = tree.split(path)
+        if group == "contrib headers" or path.endswith(".png"):
+            continue                              # copies of what the projects hold
+        with open(path, encoding="latin-1") as file:
+            for comment in notices(file.read()):
+                found[group].setdefault(plain(comment), [comment, rest, 0])[2] += 1
+    with open(to, "w", encoding="latin-1") as out:
+        out.write("Terms that stand in single source files, besides the licence texts of the projects.\n"
+                  "Terms of the LGPL are left out, as its text is among those.\n")
+        for group in sorted(found):
+            for comment, rest, count in found[group].values():
+                more = " and %d more" % (count - 1) if count > 1 else ""
+                out.write("\n==== %s/%s%s\n\n%s\n" % (group, rest, more, comment))
+
+
 # ------------------------------------------------------------------- commands
 
 def scan(args):
@@ -304,6 +400,8 @@ def scan(args):
     for name in ("libvlc.so", "libvlcjni.so"):
         found = debug_files(args.dwarfdump, os.path.join(libraries, name))
         print("%s: debug information names %d files" % (name, len(found)))
+        if not found:
+            sys.exit("%s has no debug information" % name)
         named |= found
     paths = {p for p in named if os.path.isfile(p)}
     sources = Sources()
@@ -366,6 +464,10 @@ def scan(args):
         for name in sorted(objects):
             out.write("object %s\n" % name)
 
+    count = len(paths)
+    follow(paths, tree, sources)
+    print("%d files, and %d more that they include" % (count, len(paths) - count))
+
     for folder in ("libvlc/src", "libvlc/res"):
         for place, _, names in os.walk(os.path.join(tree.jni, folder)):
             paths |= {os.path.join(place, n) for n in names}
@@ -382,6 +484,7 @@ def scan(args):
         for name, says in faults:
             out.write("FAULT\t%s\t%s\n" % (name, says))
         out.write("END\t%d files\t%d faults\n" % (len(result), len(faults)))
+    write_notices(paths, tree, os.path.join(args.out, "notices.txt"))
     with open(os.path.join(args.out, "linked.txt"), "w") as out:
         for group, count in sorted(linked.items()):
             out.write("%s %d\n" % (group, count))
@@ -419,6 +522,8 @@ SAMPLES = (
      "General Public License Version 2.1 or later (the \"LGPL\")"),
     ("GPL and more", True, "either version 2 of the License. " + GPL + "Parts were under the LGPL."),
     ("a macro", True, "#define VLC_MODULE_LICENSE VLC_LICENSE_GPL_2_PLUS"),
+    ("one of two, short", False, "SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later"),
+    ("both at once, short", True, "SPDX-License-Identifier: BSD-2-Clause AND GPL-2.0-or-later"),
     ("no commercial use", True, "free for non-commercial use"),
     ("any use", False, "for any purpose, commercial or non-commercial, and by any means"),
     ("MIT", False, "Permission is hereby granted, free of charge, to any person"),
@@ -432,14 +537,38 @@ KNOWN = (
 )
 
 
+def selftest_includes():
+    """Whether a header is found that no debug information names. Returns the mistakes."""
+    with tempfile.TemporaryDirectory() as top:
+        tree = Tree(top, "arm64-v8a")
+        here = os.path.join(tree.contribs, "some")
+        files = {"src/a.c": '#include "a.h"\n#include <stdio.h>\n', "src/a.h": "# include <some/b.h>\n",
+                 "include/some/b.h": '#include "c.h"', "include/some/c.h": "", "deep/c.h": "", "src/d.h": ""}
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(here, name)), exist_ok=True)
+            with open(os.path.join(here, name), "w") as out:
+                out.write(text)
+        paths = {os.path.realpath(os.path.join(here, "src/a.c"))}
+        follow(paths, tree, Sources())
+        found = {tree.split(p)[1] for p in paths}
+        expected = {"src/a.c", "src/a.h", "include/some/b.h", "include/some/c.h"}
+        if found != expected:
+            print("selftest: the includes led to %s" % sorted(found))
+        return found != expected
+
+
 def selftest(args):
-    wrong = 0
+    wrong = int(selftest_includes())
     for name, expected, text in SAMPLES:
         fault, says = judge(text)
         if fault != expected:
             print("selftest: %s was judged as %s" % (name, says))
             wrong += 1
-    count = len(SAMPLES)
+    text = "/* %s */\n#include <a.h>\n// Public domain,\n// by nobody\n/* " + LGPL + "*/\n/* a license */ int b;"
+    if list(notices(text % GPL)) != ["// Public domain,\n// by nobody", "/* a license */"]:
+        print("selftest: other terms were found than expected")
+        wrong += 1
+    count = len(SAMPLES) + 2
     if args.libvlcjni:
         tree = Tree(args.libvlcjni, "arm64-v8a")
         paths = [os.path.join(tree.vlc, name) for name in KNOWN]

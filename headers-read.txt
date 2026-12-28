@@ -1,9 +1,13 @@
-# Files that name the GPL without being under it, read one by one. headers.py knows them
-# by the SHA-256 checksum, so a changed file has to be read again.
+# Files that name the GPL, read one by one. None of them puts the package under it, for
+# the reason that stands here. headers.py knows them by the SHA-256 checksum, so a changed
+# file has to be read again.
 #
-# checksum, file, what stands there
+# checksum, file, reason
 9d046177a6893b8145576243d2e2b6f9beede12f6c8379de8028ffb7bab2ea44 gnutls/gnutls.h LGPL 2.1 or later. It names the GPL for gnutls/openssl.h, which is not used.
 0da0ecdb4cadb087ad67b30d59d2a4a62966c60b18fab720b2946571b8079bba game-music-emu/gme/Ym2612_Emu.h Chooses between three emulators. It takes the one of Nuked, under the LGPL 2.1 or later, when nothing else is asked for. Only the one of MAME is under the GPL.
 ec870dfb0dac264b8e704d38b2e00540aee14e03e6a28440241578a5d3862855 libgpg-error/src/argparse.c LGPL 2.1 or later. Programs can print the text of the GPL with it.
 a57501912786d289d34c3bff3a20c01e0e8b38a3404373b0ffffbe36335d8460 libplacebo/src/common.c LGPL 2.1 or later. One function is "based on DarkPlaces engine (relicensed from GPL to LGPL)".
 814e6654e0f732d2903c848121af0593184b645eba68f6d64b89444ab445fe11 vlc/include/vlc_plugin.h LGPL 2.1 or later. Holds the licence texts that a module can name as its own.
+94ea32ea76432098ad289fb727e77450e293b64bd7c1cf525c97af2658d69b6f gnutls/lib/dlwrap/zstdfuncs.h BSD or GPL 2, as one likes. Made from zstd.h.
+9ad4cdf5be1afc56c0009c2acd143a17861ef1079aee4e81a306f3b49d3dc57a mpg123/src/common/debug.h Public domain, "or LGPL / GPL, if you like that more".
+72a4fbffb6acf39b23bdff48f8658147e36fdfcda981646425a0b8265ebd2805 ffmpeg/libavutil/macos_kperf.h GPL 2 or later, but not in the package. libavutil/timer.h includes it only with CONFIG_MACOS_KPERF, for macOS.

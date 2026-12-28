@@ -24,6 +24,14 @@ zvbi
 # is under the GPL. Closed captions (CEA-608 and CEA-708) are missing without it.
 cc
 
+# Under the LGPL as well, but the source says that it is based on, or ported from, a
+# program that is under the GPL: the LADSPA plugins of Steve Harris, the equalizer of XMMS,
+# MPlayer for TiVo files, and VDR for the conditional access module of a DVB card.
+compressor
+equalizer
+ty
+dtv
+
 # The encoder TwoLAME, see patches/libvlcjni/0002-leave-out-modules.patch.
 twolame
 

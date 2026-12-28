@@ -1,0 +1,26 @@
+The module equalizer is not built, see modules-off.txt. Without this change each audio
+output would log three errors about options that do not exist.
+
+--- a/src/audio_output/output.c
++++ b/src/audio_output/output.c
+@@ -20,6 +20,8 @@
+  * along with this program; if not, write to the Free Software Foundation,
+  * Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
+  *****************************************************************************/
++/* Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: does not ask for the
++ * options of the equalizer, which is left out. */
+ 
+ #ifdef HAVE_CONFIG_H
+ # include "config.h"
+@@ -344,11 +346,6 @@
+     vlc_value_t txt;
+     txt.psz_string = _("Stereo audio mode");
+     var_Change (aout, "stereo-mode", VLC_VAR_SETTEXT, &txt, NULL);
+-
+-    /* Equalizer */
+-    var_Create (aout, "equalizer-preamp", VLC_VAR_FLOAT | VLC_VAR_DOINHERIT);
+-    var_Create (aout, "equalizer-bands", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
+-    var_Create (aout, "equalizer-preset", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
+ 
+     return aout;
+ }

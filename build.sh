@@ -15,7 +15,7 @@
 set -euo pipefail
 
 VERSION=3.7.8
-RELEASE=$VERSION-1
+RELEASE=$VERSION-2
 
 # What VideoLAN released as LibVLC 3.7.8: the tag libvlc-3.7.8 of vlc-android names
 # this commit of libvlcjni, and libvlcjni names this commit of VLC. The libraries
@@ -200,7 +200,10 @@ package() {
     tr '\n' ' ' < "$out/modules.txt"; echo
     for lib in libvlc.so libvlcjni.so; do
         echo "$lib $(readelf -n "$JNI/libvlc/jni/obj/local/$ABI/$lib" | sed -n 's/^ *Build ID: *//p')"
-    done | tee "$out/libraries.txt"
+    done > "$out/libraries.txt"
+    lib=libc++_shared.so
+    echo "$lib $(readelf -n "$JNI/libvlc/jni/libs/$ABI/$lib" | sed -n 's/^ *Build ID: *//p')" >> "$out/libraries.txt"
+    cat "$out/libraries.txt"
 
     say "how FFmpeg and VLC were configured"
     grep -E '^#define (FFMPEG_CONFIGURATION|FFMPEG_LICENSE|CONFIG_(GPL|NONFREE|VERSION3|GPLV3|LGPLV3)) ' \
@@ -225,6 +228,7 @@ package() {
     done
     # The compiler for 32 bit adds parts of libgcc. The NDK does not bring its licence.
     [ "$ABI" != armeabi-v7a ] || cp -R "$HERE/licences/libgcc" "$out/licences/"
+    mv "$out/notices.txt" "$out/licences/notices-in-source-files-$ABI.txt"
     ls "$out/licences" | tr '\n' ' '; echo; ls "$out/licences/$NDK"
 
     say "the package"

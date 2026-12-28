@@ -6,7 +6,10 @@
 #                                     ends with an error when one is not found
 #
 # RECORDS is the folder in which build.sh left one folder for each processor with
-# headers.txt (the licence headers) and ffmpeg.txt (how FFmpeg was configured).
+#   headers.txt    the licence headers of all source files
+#   ffmpeg.txt     how FFmpeg was configured
+#   modules.txt    the modules of VLC in the library
+#   libraries.txt  the build IDs of the libraries that these files are about
 # READELF can name another readelf than the one in the path.
 
 set -euo pipefail
@@ -51,11 +54,17 @@ check() (
             done ;;
         esac
 
-        so=$dir/jni/$abi/libvlc.so
-        [ -f "$so" ] || continue
-        modules=$("$READELF" --dyn-syms -W "$so" | awk '{ print $8 }' | sed -n 's/^vlc_entry__//p' | sort -u)
+        # The records are about these libraries and no others.
+        for lib in libvlc.so libvlcjni.so; do
+            [ -f "$dir/jni/$abi/$lib" ] || continue
+            found=$("$READELF" -n "$dir/jni/$abi/$lib" | sed -n 's/^ *Build ID: *//p')
+            [ -n "$found" ] && grep -qx "$lib $found" "$records/$abi/libraries.txt" ||
+                problem "$abi/$lib is not the library of the records"
+        done
+
+        modules=$(cat "$records/$abi/modules.txt" || true)
         echo "   $(echo "$modules" | grep -c . || true) modules"
-        [ -n "$modules" ] || problem "$abi: no module can be read from libvlc.so"
+        [ -n "$modules" ] || problem "$abi: modules.txt is missing or empty"
         for module in $(names "$HERE/modules-off.txt"); do
             ! grep -qx -- "$module" <<< "$modules" || problem "$abi holds the module $module"
         done
@@ -77,6 +86,8 @@ check() (
         else
             problem "$abi: ffmpeg.txt is missing"
         fi
+        so=$dir/jni/$abi/libvlc.so
+        [ -f "$so" ] || continue
         ! grep -aq -e '--enable-gpl' "$so" || problem "$abi: libvlc.so names --enable-gpl"
         ! grep -aq -e '--enable-nonfree' "$so" || problem "$abi: libvlc.so names --enable-nonfree"
 
@@ -101,16 +112,8 @@ check() (
     [ "$problems" = 0 ]
 )
 
-# In a library, gives an exported symbol another name of the same length.
-rename_symbol() {
-    python3 - "$@" <<'PY'
-import sys
-path, old, new = sys.argv[1], *(b"\0" + a.encode() + b"\0" for a in sys.argv[2:4])
-data = open(path, "rb").read()
-assert len(old) == len(new) and old in data, "no symbol to rename"
-open(path, "wb").write(data.replace(old, new))
-PY
-}
+# Changes a text file with an expression of sed.
+edit() { sed "$2" "$1" > "$1.new" && mv "$1.new" "$1"; }
 
 # In a library for 64 bit, writes 4 KB as the alignment of the parts to load.
 align_to_4k() {
@@ -153,20 +156,21 @@ selftest() (
     }
 
     for abi in $(unzip -Z1 "$aar" | sed -n 's|^jni/\([^/]*\)/libvlc\.so$|\1|p'); do
-        # Names of the same length, so that nothing else in the library moves.
         plant "$abi: a module of the list" "holds the module lua" \
-            "rename_symbol aar/jni/$abi/libvlc.so vlc_entry__avi vlc_entry__lua"
+            "echo lua >> records/$abi/modules.txt"
         plant "$abi: a needed module is gone" "lacks the module telx" \
-            "rename_symbol aar/jni/$abi/libvlc.so vlc_entry__telx vlc_entry__xxxx"
+            "edit records/$abi/modules.txt '/^telx\$/d'"
         plant "$abi: a second C++ library" "2 times libc++_shared.so" \
             "mkdir -p aar/libs/$abi && cp aar/jni/$abi/libc++_shared.so aar/libs/$abi/"
         plant "$abi: no C++ library" "0 times libc++_shared.so" "rm aar/jni/$abi/libc++_shared.so"
         plant "$abi: FFmpeg with --enable-gpl" "configured with --enable-gpl" \
-            "sed -i 's/--enable-static/--enable-static --enable-gpl/' records/$abi/ffmpeg.txt"
+            "edit records/$abi/ffmpeg.txt 's/--enable-static/--enable-static --enable-gpl/'"
         plant "$abi: FFmpeg with --enable-nonfree" "configured with --enable-nonfree" \
-            "sed -i 's/--enable-static/--enable-static --enable-nonfree/' records/$abi/ffmpeg.txt"
+            "edit records/$abi/ffmpeg.txt 's/--enable-static/--enable-static --enable-nonfree/'"
         plant "$abi: a source file under the GPL" "cycle.c: GPL" \
             "printf 'FAULT\tvlc/modules/stream_out/cycle.c\tGPL\n' >> records/$abi/headers.txt"
+        plant "$abi: records of another library" "libvlc.so is not the library of the records" \
+            "edit records/$abi/libraries.txt '/^libvlc.so /s/[0-9a-f]\{8\}\$/00000000/'"
         plant "$abi: no list of source files" "headers.txt is missing" "rm records/$abi/headers.txt"
         case $abi in *64*)
             plant "$abi: pages of 4 KB" "not to 16 KB" \
@@ -179,6 +183,6 @@ selftest() (
 
 case ${1:-} in
     --selftest) selftest "$2" "$3" ;;
-    ''|-h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 1 ;;
+    ''|-h|--help) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 1 ;;
     *) check "$1" "$2" ;;
 esac

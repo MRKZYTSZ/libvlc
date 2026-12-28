@@ -192,6 +192,15 @@ package() {
     python3 "$HERE/headers.py" scan --abi "$ABI" --libvlcjni "$JNI" \
         --dwarfdump "${DWARFDUMP:-llvm-dwarfdump}" --out "$out"
 
+    say "modules"
+    local lib
+    readelf -sW "$JNI/libvlc/jni/obj/local/$ABI/libvlc.so" |
+        awk '$8 ~ /^vlc_entry__/ && $7 != "UND" { sub("^vlc_entry__", "", $8); print $8 }' | sort -u > "$out/modules.txt"
+    tr '\n' ' ' < "$out/modules.txt"; echo
+    for lib in libvlc.so libvlcjni.so; do
+        echo "$lib $(readelf -n "$JNI/libvlc/jni/obj/local/$ABI/$lib" | sed -n 's/^ *Build ID: *//p')"
+    done | tee "$out/libraries.txt"
+
     say "how FFmpeg and VLC were configured"
     grep -E '^#define (FFMPEG_CONFIGURATION|FFMPEG_LICENSE|CONFIG_(GPL|NONFREE|VERSION3|GPLV3|LGPLV3)) ' \
         "$contrib/ffmpeg/vlc_build/config.h" > "$out/ffmpeg.txt"
@@ -271,7 +280,7 @@ join() {
     say "records"
     for abi in arm64-v8a armeabi-v7a; do
         (cd "$OUT" && zip -q -X -j "$out/records-$RELEASE-$abi.zip" \
-            "$abi"/headers.txt "$abi"/objects.txt "$abi"/linked.txt "$abi"/ffmpeg.txt "$abi"/vlc.txt)
+            "$abi"/{headers,objects,linked,modules,libraries,ffmpeg,vlc}.txt)
     done
     (cd "$out" && sha256sum ./* | sed 's|\./||' > SHA256SUMS && cat SHA256SUMS && ls -l)
 }

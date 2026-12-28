@@ -42,7 +42,7 @@ All changes to VideoLAN's files are in [patches](patches), and each changed file
 
 ## Licence
 
-LibVLC is under the [LGPL 2.1 or later](LICENSE). Some of the libraries in the package, GMP, Nettle and live555, are under the LGPL 3, so the package as a whole can be passed on under the LGPL 3. The licence texts of all of them are in the release. FreeType is used under the FreeType License. The package is based in part on the work of the FreeType Team and in part on the work of the Independent JPEG Group, whose licences ask an app to say so.
+LibVLC is under the [LGPL 2.1 or later](LICENSE). Some of the libraries in the package, GMP, Nettle and live555, are under the LGPL 3, so the package as a whole can be passed on under the LGPL 3. [licences](licences/README.md) lists all of them, the texts are in the release. FreeType is used under the FreeType License. The package is based in part on the work of the FreeType Team and in part on the work of the Independent JPEG Group, whose licences ask an app to say so.
 
 The scripts in this repository are under the LGPL 2.1 or later, each patch is under the licence of the file that it changes.
 

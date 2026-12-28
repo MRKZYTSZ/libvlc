@@ -1,0 +1,52 @@
+Turns off Lua and zvbi, and takes the names of further modules to leave out from
+the variable VLC_MODULES_OFF (build.sh fills it from modules-off.txt).
+
+--- a/buildsystem/compile-libvlc.sh
++++ b/buildsystem/compile-libvlc.sh
+@@ -1,4 +1,7 @@
+ #!/bin/sh
++
++# Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc: without Lua and zvbi, and the
++# modules named in VLC_MODULES_OFF are left out as well.
+ 
+ set -e
+ 
+@@ -293,10 +296,10 @@
+     --disable-dca \
+     --disable-goom \
+     --disable-chromaprint \
+-    --enable-lua \
++    --disable-lua \
+     --disable-sdl \
+     --disable-SDL_image \
+-    --enable-zvbi \
++    --disable-zvbi \
+     --disable-kate \
+     --disable-caca \
+     --disable-mpcdec \
+@@ -351,7 +354,7 @@
+     --disable-update-check \
+     --disable-vlm \
+     --disable-dbus \
+-    --enable-lua \
++    --disable-lua \
+     --disable-vcd \
+     --disable-v4l2 \
+     --enable-bluray \
+@@ -367,7 +370,7 @@
+     --enable-mpg123 \
+     --disable-dca \
+     --disable-sdl-image \
+-    --enable-zvbi \
++    --disable-zvbi \
+     --disable-fluidsynth \
+     --enable-fluidlite \
+     --disable-jack \
+@@ -449,6 +452,7 @@
+     aout_file
+     yuv
+     .dummy
++    $VLC_MODULES_OFF
+ "
+ 
+ ###########################

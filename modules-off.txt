@@ -1,0 +1,68 @@
+# Modules of VLC that must not be in the packages, one name for each line.
+# build.sh hands the names to compile-libvlc.sh, check.sh looks for them in the
+# finished libraries.
+
+# Under the GPL and built by compile-libvlc.sh even with the LGPL option.
+lua
+dolby_surround_decoder
+headphone_channel_mixer
+mono
+rotate
+file_logger
+syslog
+vod_rtsp
+dummy
+stream_out_rtp
+stream_out_cycle
+hqdn3d
+glspectrum
+
+# zvbi is a library with parts under the GPL. Teletext is decoded by telx.
+zvbi
+
+# Under the LGPL, but the source says that it began as code of ccextractor, which
+# is under the GPL. Closed captions (CEA-608 and CEA-708) are missing without it.
+cc
+
+# Yadif is no module of its own, see patches/vlc/0001-deinterlace-without-yadif.patch.
+
+# Under the GPL and already left out by VideoLAN's own list or by the options.
+# They stand here so that a change over there is seen.
+access_realrtsp
+audioscrobbler
+avahi
+dbus
+export
+gestures
+hotkeys
+lirc
+logger
+mediadirs
+motion
+mpc
+mtp
+netsync
+notify
+oldrc
+podcast
+real
+remoteosd
+sap
+stats
+t140
+visual
+x264
+x26410b
+x265
+
+# Modules for libraries under the GPL.
+a52
+dca
+dvdnav
+dvdread
+faad
+libmpeg2
+mad
+postproc
+sid
+vnc

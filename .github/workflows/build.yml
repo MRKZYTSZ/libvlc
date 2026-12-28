@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+    paths-ignore: ['README.md', 'licences/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+jobs:
+  native:
+    name: ${{ matrix.abi }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends \
+            autoconf automake autopoint libtool libtool-bin m4 bison flex gperf nasm \
+            gettext pkg-config ant meson ninja-build cmake patch unzip zstd xz-utils \
+            libltdl-dev python3 llvm
+          df -h / | tail -n 1
+
+      - name: Sources
+        run: ./build.sh fetch ${{ matrix.abi }}
+
+      # A tag is built from nothing, without what an earlier run left behind.
+      - name: Contribs of an earlier run
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &contribs |
+            work/libvlcjni/vlc/contrib/tarballs
+            work/libvlcjni/vlc/contrib/bin
+            work/libvlcjni/vlc/contrib/*-linux-android*
+            work/libvlcjni/vlc/extras/tools
+          key: contribs-${{ matrix.abi }}-${{ hashFiles('patches/libvlcjni/0002*', 'patches/vlc/0003*', 'patches/ffmpeg/*') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: contribs-${{ matrix.abi }}-${{ hashFiles('patches/libvlcjni/0002*', 'patches/vlc/0003*', 'patches/ffmpeg/*') }}-
+
+      - name: Native libraries
+        id: native
+        run: ./build.sh native ${{ matrix.abi }}
+
+      - name: Keep the contribs
+        if: always() && github.ref_type != 'tag' && steps.native.outcome != 'skipped'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *contribs
+          key: contribs-${{ matrix.abi }}-${{ hashFiles('patches/libvlcjni/0002*', 'patches/vlc/0003*', 'patches/ffmpeg/*') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package
+        if: always() && steps.native.outcome != 'skipped'
+        run: ./build.sh package ${{ matrix.abi }}

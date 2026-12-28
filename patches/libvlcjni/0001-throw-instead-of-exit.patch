@@ -1,0 +1,48 @@
+LibVLC.java ended the whole process when a native library could not be loaded.
+Now the caller gets the error and can go on without LibVLC.
+
+--- a/libvlc/src/org/videolan/libvlc/LibVLC.java
++++ b/libvlc/src/org/videolan/libvlc/LibVLC.java
+@@ -18,6 +18,10 @@
+  * Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
+  *****************************************************************************/
+ 
++/* Changed on 28 December 2026 for github.com/MRKZYTSZ/libvlc:
++ * a library that cannot be loaded throws the error to the caller and no longer
++ * ends the process. */
++
+ package org.videolan.libvlc;
+ 
+ import android.content.Context;
+@@ -178,10 +182,14 @@
+ 
+     private static boolean sLoaded = false;
+ 
++    /**
++     * Load the native libraries.
++     *
++     * @throws UnsatisfiedLinkError if a library is missing or does not fit the device
++     */
+     public static synchronized void loadLibraries() {
+         if (sLoaded)
+             return;
+-        sLoaded = true;
+ 
+         try {
+             System.loadLibrary("c++_shared");
+@@ -196,12 +204,11 @@
+             System.loadLibrary("vlcjni");
+         } catch (UnsatisfiedLinkError ule) {
+             Log.e(TAG, "Can't load vlcjni library: " + ule);
+-            /// FIXME Alert user
+-            System.exit(1);
++            throw ule;
+         } catch (SecurityException se) {
+             Log.e(TAG, "Encountered a security issue when loading vlcjni library: " + se);
+-            /// FIXME Alert user
+-            System.exit(1);
++            throw se;
+         }
++        sLoaded = true;
+     }
+ }

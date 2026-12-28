@@ -1,6 +1,6 @@
 # Licences
 
-These are the projects of which code is in the packages, found in the link map of `libvlc.so`. The texts that come with them are in `licences-<tag>.zip` of each release, and `records-<tag>-<processor>.zip` names the licence of every single file.
+These are the projects of which code is in the packages, found in the link map of `libvlc.so`. The table names the licence of a project as a whole. Single files can be under another one, mostly BSD or MIT: `records-<tag>-<processor>.zip` of each release names the licence of each file. The texts that come with the projects are in `licences-<tag>.zip`, and the terms that stand in single files are in `notices-in-source-files-<processor>.txt` there, since 3.7.8-2.
 
 | Project | Version | Licence |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ These are the projects of which code is in the packages, found in the link map o
 | FriBidi | 1.0.12 | LGPL 2.1 or later |
 | game-music-emu | 0.6.5 | LGPL 2.1 or later |
 | GMP | 6.3.0 | [LGPL 3](LGPL-3.0.txt) or later, or GPL 2 or later, as one likes |
-| GnuTLS | 3.8.13 | LGPL 2.1 or later |
+| GnuTLS | 3.8.13 | LGPL 2.1 or later. Its parts from Nettle and libunistring are under the [LGPL 3](LGPL-3.0.txt) or later, or GPL 2 or later, as one likes |
 | gsm | 1.0.13 | its own, free for any use with its notice |
 | HarfBuzz | 14.2.1 | MIT |
 | libarchive | 3.8.9 | BSD |
@@ -38,7 +38,7 @@ These are the projects of which code is in the packages, found in the link map o
 | libpng | 1.6.58 | PNG Reference Library License 2 |
 | librist | 0.2.20 | BSD |
 | libshout | 2.4.6 | LGPL 2 or later |
-| libsmb2 (library) | 6.1 | LGPL 2.1 or later |
+| libsmb2 (library) | 6.1 | LGPL 2.1 or later. Its MD4 code is of RSA Data Security, which asks to be named |
 | libsoxr | 0.1.3 | LGPL 2.1 or later |
 | libspatialaudio | 0.3.0 | LGPL 2.1 or later |
 | libssh2 | 1.11.1 | BSD |
@@ -48,13 +48,13 @@ These are the projects of which code is in the packages, found in the link map o
 | libvpx | 1.16.0 | BSD, with a patent licence |
 | libxml2 | 2.15.3 | MIT |
 | live555 | 2026.06.24 | [LGPL 3](LGPL-3.0.txt) or later |
-| mpg123 (library) | 1.33.6 | LGPL 2.1 |
+| mpg123 (library) | 1.33.6 | LGPL 2.1, no later version |
 | Nettle | 3.10.2 | [LGPL 3](LGPL-3.0.txt) or later, or GPL 2 or later, as one likes |
 | OpenJPEG | 2.5.4 | BSD |
 | Opus | 1.6.1 | BSD |
 | Protocol Buffers (lite) | 3.4.1 | BSD |
 | Speex | 1.2.1 | BSD |
-| TagLib | 1.13.1 | LGPL 2.1, or MPL 1.1, as one likes |
+| TagLib | 1.13.1 | LGPL 2.1, no later version, or MPL 1.1, as one likes |
 | utfcpp (headers) | 3.2.5 | Boost Software License 1.0 |
 | zlib | 1.3.2 | zlib |
 | libc++, libunwind and compiler-rt of the Android NDK | r29 and r21e | see the notices of the NDK in the release |

@@ -87,8 +87,8 @@ EITHER_OR = re.compile(r"either\b(?! version).{0,300}(?:lesser|library) general 
 ALTERNATIVELY = re.compile(r"redistribution and use in source and binary forms.{0,2500}"
                            r"alternatively.{0,250}(?:general public licen[cs]e|gpl)"
                            r"|alternatively.{0,250}(?:general public licen[cs]e|gpl).{0,2500}"
-                           r"redistribution and use in source and binary forms"
-                           r"|spdx license identifier: (?:apache|bsd|mit) [\w. ]{0,20}?or gpl ")
+                           r"redistribution and use in source and binary forms")
+SPDX_OR = re.compile(r"spdx license identifier: (?:apache|bsd|mit) [\w. ]{0,20}?or gpl ")
 EXCEPTION = re.compile(r"as a special exception.{0,80}(?:create a larger work|bison)"
                        r"|gcc runtime library exception"
                        r"|gpl 2\.0(?:\+| or later| only)? with linux syscall note")
@@ -137,6 +137,8 @@ def judge(text):
         return False, "GPL with an exception for the result"
     if ALTERNATIVELY.search(text):
         return False, "BSD or GPL, as one likes"
+    if SPDX_OR.search(text):
+        return False, "Apache, BSD or MIT, or GPL, as one likes"
     if EITHER_OR.search(text):
         return False, "LGPL or GPL, as one likes"
     grants = {bool(m.group(1)) for m in GRANT.finditer(text)}
@@ -363,7 +365,7 @@ def judge_files(paths, tree, known):
         by_name = GPL_BY_NAME.get(os.path.splitext(os.path.basename(path))[0])
         if by_name:
             fault, says = True, by_name
-        elif fault and checksum in known:
+        if fault and checksum in known:
             fault, says = False, "read: " + known[checksum]
         elif fault:
             says += " (sha256 " + checksum + ")"
